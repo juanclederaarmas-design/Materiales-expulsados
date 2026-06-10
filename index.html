@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Volcán 3D Avanzado - Google Sites</title>
+    <style>
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #5c94ec;
+            font-family: 'Segoe UI', Arial, sans-serif;
+            user-select: none;
+        }
+
+        /* Ajustado al contenedor de Google Sites en lugar de a toda la ventana */
+        #canvas-container {
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1;
+        }
+
+        /* MENÚ DE ÍNDICE: Adaptado para pantallas e iframe de Sites */
+        #ui-panel {
+            position: absolute;
+            bottom: 15px;
+            right: 15px;
+            background: rgba(10, 10, 15, 0.9);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 1px solid #ff4500;
+            padding: 12px;
+            border-radius: 10px;
+            color: #fff;
+            width: 210px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+            z-index: 10;
+            transition: all 0.4s ease;
+        }
+
+        #ui-panel.hidden {
+            opacity: 0;
+            transform: translateY(120%);
+            pointer-events: none;
+        }
+
+        h1 {
+            font-size: 1rem;
+            margin: 0 0 3px 0;
+            color: #ff4500;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .subtitle {
+            font-size: 0.7rem;
+            color: #a0aec0;
+            margin-bottom: 8px;
+            line-height: 1.2;
+        }
+
+        .material-btn {
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: #edf2f7;
+            padding: 8px 10px;
+            margin: 4px 0;
+            border-radius: 5px;
+            cursor: pointer;
+            text-align: left;
+            font-weight: bold;
+            font-size: 0.75rem;
+            display: flex;
+            justify-content: space-between;
+            transition: all 0.2s ease;
+            width: 100%;
+        }
+
+        .material-btn:hover {
+            background: rgba(255, 69, 0, 0.25);
+            border-color: #ff4500;
+        }
+
+        /* Letrero del Modo Animación */
+        #info-letrero {
+            position: absolute;
+            bottom: 15px;
+            left: 50%;
+            transform: translateX(-50%) translateY(120px);
+            background: rgba(10, 10, 15, 0.94);
+            border: 1px solid #ff4500;
+            padding: 12px 20px;
+            border-radius: 15px;
+            color: white;
+            text-align: center;
+            z-index: 10;
+            width: 85%;
+            max-width: 420px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.6);
+            transition: all 0.4s ease;
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        #info-letrero.visible {
+            transform: translateX(-50%) translateY(0);
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        #info-title {
+            font-size: 1.05rem;
+            font-weight: bold;
+            margin-bottom: 3px;
+            color: #ff4500;
+        }
+
+        #info-desc {
+            font-size: 0.8rem;
+            color: #e2e8f0;
+            line-height: 1.35;
+            margin-bottom: 8px;
+        }
+
+        #btn-volver {
+            background: #ff4500;
+            border: none;
+            color: white;
+            padding: 5px 14px;
+            border-radius: 10px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 0.75rem;
+            transition: background 0.2s;
+        }
+
+        #btn-volver:hover { background: #ff6333; }
+
+        #instrucciones {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            color: rgba(255,255,255,0.8);
+            background: rgba(0,0,0,0.5);
+            padding: 5px 10px;
+            border-radius: 12px;
+            font-size: 0.7rem;
+            pointer-events: none;
+            z-index: 5;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="canvas-container"></div>
+
+    <div id="ui-panel">
+        <h1>Volcán Activo 3D</h1>
+        <div class="subtitle">Estratovolcán rebanado. Pulsa un elemento para aislarlo en el ecosistema.</div>
+        
+        <button class="material-btn" onclick="activarFoco('lava')">🔥 Coladas de Lava ➜</button>
+        <button class="material-btn" onclick="activarFoco('ceniza')">☁️ Ceniza Volcánica ➜</button>
+        <button class="material-btn" onclick="activarFoco('gases')">💨 Gases Volcánicos ➜</button>
+        <button class="material-btn" onclick="activarFoco('piro')">💥 Flujos Piroclásticos ➜</button>
+        <button class="material-btn" onclick="activarFoco('lahar')">🌊 Lahares (Barro) ➜</button>
+    </div>
+
+    <div id="info-letrero">
+        <div id="info-title">-</div>
+        <div id="info-desc">-</div>
+        <button id="btn-volver" onclick="desactivarFoco()">Regresar al Índice</button>
+    </div>
+
+    <div id="instrucciones">Arrastra para orbitar libremente | Rueda para zoom</div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+    <script>
+        // --- ESCENA Y ENTORNO ---
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color('#5c94ec'); 
+        scene.fog = new THREE.FogExp2('#5c94ec', 0.014);
+
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(20, 12, 22);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+        // CONTROLES LIBRES CON MEJORA DE ZOOM
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.08;
+        controls.minDistance = 1.5;  
+        controls.maxDistance = 60.0;
+        controls.maxPolarAngle = Math.PI / 2 - 0.02; 
+
+        // Iluminación
+        const luzSol = new THREE.DirectionalLight('#ffffff', 1.2);
+        luzSol.position.set(20, 40, 10);
+        scene.add(luzSol);
+        scene.add(new THREE.AmbientLight('#cce0ff', 0.5));
+
+        const luzLavaPunto = new THREE.PointLight('#ff3a00', 6, 15);
+        luzLavaPunto.position.set(-4, 5, -4);
+        scene.add(luzLavaPunto);
+
+        // --- CONSTRUCCIÓN DEL VOLCÁN DE ROCA OSCURA ---
+        const hVolcan = 12;
+        const rBase = 18;
+        const res = 120;
+        
+        const geoVolcan = new THREE.CylinderGeometry(0.6, rBase, hVolcan, res, res);
+        const pos = geoVolcan.attributes.position;
+        const vertex = new THREE.Vector3();
+
+        for (let i = 0; i < pos.count; i++) {
+            vertex.fromBufferAttribute(pos, i);
+            let angulo = Math.atan2(vertex.z, vertex.x);
+            let rHorizontal = Math.sqrt(vertex.x * vertex.x + vertex.z * vertex.z);
+
+            let relieve = Math.sin(angulo * 10) * 0.5 * (rHorizontal / rBase);
+            relieve += Math.cos(vertex.y * 2.5) * 0.3;
+
+            if (vertex.y < (hVolcan/2) && vertex.y > -(hVolcan/2)) {
+                vertex.x += (vertex.x / rHorizontal) * relieve;
+                vertex.z += (vertex.z / rHorizontal) * relieve;
+            }
+
+            if (vertex.z > 0) {
+                vertex.z = 0;
+            }
+            pos.setXYZ(i, vertex.x, vertex.y, vertex.z);
+        }
+        geoVolcan.computeVertexNormals();
+
+        const matVolcanExterior = new THREE.MeshStandardMaterial({
+            color: 0x1f1f1f,
+            roughness: 0.9,
+            flatShading: true
+        });
+        const mallaVolcan = new THREE.Mesh(geoVolcan, matVolcanExterior);
+        mallaVolcan.position.y = hVolcan / 2;
+        scene.add(mallaVolcan);
+
+        // Chimenea Central
+        const geoConducto = new THREE.CylinderGeometry(0.45, 1.1, hVolcan, 32, 1);
+        const matConducto = new THREE.MeshBasicMaterial({ color: 0xff3b00 });
+        const mallaConducto = new THREE.Mesh(geoConducto, matConducto);
+        mallaConducto.position.set(0, hVolcan / 2, -0.04);
+        scene.add(mallaConducto);
+
+        // --- PRADERA Y NUBES ---
+        const mallaSuelo = new THREE.Mesh(
+            new THREE.PlaneGeometry(250, 250),
+            new THREE.MeshStandardMaterial({ color: 0x4d7c32, roughness: 0.9 })
+        );
+        mallaSuelo.rotation.x = -Math.PI / 2;
+        scene.add(mallaSuelo);
+
+        const grupoNubes = new THREE.Group();
+        for (let i = 0; i < 12; i++) {
+            const mN = new THREE.Mesh(
+                new THREE.SphereGeometry(3 + Math.random()*2, 12, 12),
+                new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.8 })
+            );
+            mN.position.set(Math.random()*100 - 50, 23 + Math.random()*3, Math.random()*80 - 40);
+            grupoNubes.add(mN);
+        }
+        scene.add(grupoNubes);
+
+
+        // --- ELEMENTOS FLUIDOS EN RELIEVE ---
+        
+        // COLADAS DE LAVA
+        const puntosLava = [
+            new THREE.Vector3(0, hVolcan, -0.5),
+            new THREE.Vector3(-3.2, hVolcan * 0.72, -4.2),
+            new THREE.Vector3(-7.2, hVolcan * 0.38, -7.8),
+            new THREE.Vector3(-14.2, 0.4, -11.2)
+        ];
+        const curvaLava = new THREE.CatmullRomCurve3(puntosLava);
+        const geoTuboLava = new THREE.TubeGeometry(curvaLava, 60, 0.65, 12, false);
+        const matTuboLava = new THREE.MeshBasicMaterial({ color: 0xff2500 });
+        const mallaTuboLava = new THREE.Mesh(geoTuboLava, matTuboLava);
+        scene.add(mallaTuboLava);
+
+        // LAHARES (BARRO)
+        const puntosBarro = [
+            new THREE.Vector3(0.4, hVolcan - 1, -0.5),
+            new THREE.Vector3(4.2, hVolcan * 0.62, -3.8),
+            new THREE.Vector3(9.2, hVolcan * 0.28, -7.2),
+            new THREE.Vector3(16.5, 0.4, -12.5)
+        ];
+        const curvaBarro = new THREE.CatmullRomCurve3(puntosBarro);
+        const geoTuboBarro = new THREE.TubeGeometry(curvaBarro, 60, 0.85, 12, false);
+        const matTuboBarro = new THREE.MeshStandardMaterial({ 
+            color: 0x422a18, 
+            emissive: 0x1f140b,
+            roughness: 0.3, 
+            metalness: 0.2 
+        });
+        const mallaTuboBarro = new THREE.Mesh(geoTuboBarro, matTuboBarro);
+        scene.add(mallaTuboBarro);
+
+
+        // --- MOTORES DE PARTÍCULAS ---
+        function crearFisicaParticulas(color, size, count, yVelBase) {
+            const geo = new THREE.BufferGeometry();
+            const positions = new Float32Array(count * 3);
+            const data = [];
+
+            for (let i = 0; i < count; i++) {
+                let alturaInicial = hVolcan - (Math.random() * hVolcan);
+                if (yVelBase > 0) alturaInicial = hVolcan;
+
+                positions[i*3] = -alturaInicial * 0.6 * Math.random(); 
+                positions[i*3+1] = alturaInicial;
+                positions[i*3+2] = -alturaInicial * 0.6 * Math.random();
+
+                data.push({
+                    vx: (Math.random() - 0.5) * 0.1,
+                    vy: Math.random() * 0.16 + yVelBase,
+                    vz: -Math.random() * 0.1
+                });
+            }
+            geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            const mat = new THREE.PointsMaterial({ color: color, size: size, transparent: true, opacity: 0.85, depthWrite: false });
+            return { malla: new THREE.Points(geo, mat), datos: data, total: count };
+        }
+
+        const sysCeniza = crearFisicaParticulas(0x383838, 0.8, 1200, 0.08); 
+        const sysGases = crearFisicaParticulas(0xdceaf5, 0.5, 700, 0.15);   
+        const sysPiroclasto = crearFisicaParticulas(0xff4500, 1.1, 1500, -0.07); 
+        
+        scene.add(sysCeniza.malla);
+        scene.add(sysGases.malla);
+        scene.add(sysPiroclasto.malla);
+
+
+        // --- LÓGICA DE INTERFAZ Y TEXTOS LIMPIOS ---
+        let tipoActual = null;
+        const panelIndice = document.getElementById('ui-panel');
+        const letreroInfo = document.getElementById('info-letrero');
+
+        const configVisual = {
+            lava: {
+                titulo: "Coladas de Lava",
+                desc: "Roca líquida fundida a altas temperaturas que rebosa del cráter. Desciende de forma viscosa lamiendo y adaptándose a la morfología y el relieve exterior del edificio volcánico.",
+                camPos: { x: -14, y: 7, z: 14 }, lookAt: { x: -4, y: 4, z: -4 }
+            },
+            ceniza: {
+                titulo: "Ceniza Volcánica",
+                desc: "Fragmentos de roca pulverizada y vidrio volcánico eyectados por la presión interna. Forman una densa columna eruptiva oscura que asciende verticalmente y se dispersa en las capas altas de la atmósfera.",
+                camPos: { x: 0, y: 18, z: 20 }, lookAt: { x: 0, y: 14, z: 0 }
+            },
+            gases: {
+                titulo: "Gases Volcánicos",
+                desc: "Emanaciones compuestas principalmente por vapor de agua, dióxido de carbono y compuestos de azufre. Se liberan de forma violenta a través del conducto central disipándose en el aire.",
+                camPos: { x: 6, y: 14, z: 12 }, lookAt: { x: 0, y: 13, z: 0 }
+            },
+            piro: {
+                titulo: "Flujos Piroclásticos",
+                desc: "Una densa masa compuesta por gases abrasadores, cenizas y fragmentos de roca supercalientes. Al colapsar la columna por densidad, la nube se desplaza de forma continua rodando a velocidades extremas pegada al relieve de la ladera.",
+                camPos: { x: -15, y: 5, z: 12 }, lookAt: { x: -8, y: 2, z: -5 }
+            },
+            lahar: {
+                titulo: "Lahares (Flujos de Barro)",
+                desc: "Corriente violenta de detritos y agua. El calor de la actividad derrite de forma instantánea el hielo o la nieve acumulada en la cumbre, mezclándose con la ceniza para formar un torrente de barro espeso que inunda los valles.",
+                camPos: { x: 14, y: 5, z: 13 }, lookAt: { x: 7, y: 3, z: -5 }
+            }
+        };
+
+        function activarFoco(tipo) {
+            tipoActual = tipo;
+            panelIndice.classList.add('hidden');
+            document.getElementById('info-title').innerText = configVisual[tipo].titulo;
+            document.getElementById('info-desc').innerText = configVisual[tipo].desc;
+            letreroInfo.classList.add('visible');
+
+            camera.position.set(configVisual[tipo].camPos.x, configVisual[tipo].camPos.y, configVisual[tipo].camPos.z);
+            controls.target.set(configVisual[tipo].lookAt.x, configVisual[tipo].lookAt.y, configVisual[tipo].lookAt.z);
+        }
+
+        function desactivarFoco() {
+            tipoActual = null;
+            panelIndice.classList.remove('hidden');
+            letreroInfo.classList.remove('visible');
+
+            camera.position.set(20, 12, 22);
+            controls.target.set(0, 4, 0);
+        }
+
+
+        // --- BUCLE DE RENDERIZADO Y DINÁMICAS ---
+        const clock = new THREE.Clock();
+
+        function loop() {
+            requestAnimationFrame(loop);
+            const dt = clock.getDelta();
+            const t = clock.getElapsedTime();
+
+            grupoNubes.children.forEach(n => {
+                n.position.x += dt * 0.4;
+                if(n.position.x > 50) n.position.x = -50;
+            });
+
+            mallaConducto.material.color.setRGB(1, 0.15 + Math.sin(t * 6) * 0.12, 0);
+            mallaTuboLava.material.color.setRGB(1, 0.1 + Math.sin(t * 4) * 0.1, 0);
+
+            sysCeniza.malla.visible = (tipoActual === null || tipoActual === 'ceniza');
+            sysGases.malla.visible = (tipoActual === null || tipoActual === 'gases');
+            sysPiroclasto.malla.visible = (tipoActual === null || tipoActual === 'piro');
+
+            // FÍSICA: Ceniza
+            if (sysCeniza.malla.visible) {
+                let pCeniza = sysCeniza.malla.geometry.attributes.position.array;
+                let mCeniza = (tipoActual === 'ceniza') ? 2.3 : 0.8;
+                for(let i=0; i<sysCeniza.total; i++) {
+                    let idx = i*3;
+                    pCeniza[idx] += sysCeniza.datos[i].vx * mCeniza;
+                    pCeniza[idx+1] += sysCeniza.datos[i].vy * mCeniza;
+                    pCeniza[idx+2] += sysCeniza.datos[i].vz * mCeniza;
+
+                    if(pCeniza[idx+1] > hVolcan + 3) {
+                        pCeniza[idx] += (Math.random() - 0.5) * 0.08 * mCeniza;
+                    }
+                    if(pCeniza[idx+1] > hVolcan + 12 || Math.abs(pCeniza[idx]) > 12) {
+                        pCeniza[idx] = 0; pCeniza[idx+1] = hVolcan; pCeniza[idx+2] = -0.4;
+                    }
+                }
+                sysCeniza.malla.geometry.attributes.position.needsUpdate = true;
+            }
+
+            // FÍSICA: Gases
+            if (sysGases.malla.visible) {
+                let pGases = sysGases.malla.geometry.attributes.position.array;
+                let mGases = (tipoActual === 'gases') ? 3.0 : 0.6;
+                for(let i=0; i<sysGases.total; i++) {
+                    let idx = i*3;
+                    pGases[idx] += (sysGases.datos[i].vx + 0.02) * mGases;
+                    pGases[idx+1] += sysGases.datos[i].vy * mGases;
+                    pGases[idx+2] += sysGases.datos[i].vz * mGases;
+
+                    if(pGases[idx+1] > hVolcan + 10) {
+                        pGases[idx] = 0; pGases[idx+1] = hVolcan; pGases[idx+2] = -0.4;
+                    }
+                }
+                sysGases.malla.geometry.attributes.position.needsUpdate = true;
+            }
+
+            // FÍSICA: Flujos Piroclásticos Continuos
+            if (sysPiroclasto.malla.visible) {
+                let pPiro = sysPiroclasto.malla.geometry.attributes.position.array;
+                let mPiro = (tipoActual === 'piro') ? 2.5 : 0.5;
+                for(let i=0; i<sysPiroclasto.total; i++) {
+                    let idx = i*3;
+                    
+                    pPiro[idx] -= (0.05 + Math.random()*0.05) * mPiro;     
+                    pPiro[idx+1] -= (0.04 + Math.random()*0.03) * mPiro;   
+                    pPiro[idx+2] -= (0.04 + Math.random()*0.04) * mPiro;   
+
+                    if(pPiro[idx+1] <= 0.2 || pPiro[idx] < -18 || pPiro[idx+2] < -18) {
+                        pPiro[idx] = (Math.random() - 0.2) * 0.5; 
+                        pPiro[idx+1] = hVolcan - (Math.random() * 2); 
+                        pPiro[idx+2] = -0.4;
+                    }
+                }
+                sysPiroclasto.malla.geometry.attributes.position.needsUpdate = true;
+            }
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        // CONTROL EXCLUSIVO DE REDIMENSIÓN PARA EL IFRAME DE GOOGLE SITES
+        window.addEventListener('resize', () => {
+            const width = window.innerWidth;
+            const height = window.innerHeight;
+            camera.aspect = width / height;
+            camera.updateProjectionMatrix();
+            renderer.setSize(width, height);
+        });
+
+        loop();
+    </script>
+</body>
+</html>
